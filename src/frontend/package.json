@@ -1,0 +1,25 @@
+{
+  "name": "chisu-reader",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "engines": {
+    "node": "26.x"
+  },
+  "scripts": {
+    "build": "vue-tsc --noEmit && vite build"
+  },
+  "dependencies": {
+    "@types/katex": "0.16.8",
+    "highlight.js": "11.11.1",
+    "katex": "0.19.1",
+    "lucide-vue-next": "0.468.0",
+    "vue": "3.5.44"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "6.1.1",
+    "typescript": "5.9.3",
+    "vite": "7.3.7",
+    "vue-tsc": "3.4.1"
+  }
+}

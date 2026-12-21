@@ -1,0 +1,9 @@
+**/bin/
+**/obj/
+**/node_modules/
+/probes/phase0/frontend/dist/
+/probes/phase0/artifacts/
+.DS_Store
+
+/src/frontend/dist/
+/artifacts/
