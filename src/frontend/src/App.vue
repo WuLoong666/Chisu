@@ -13,6 +13,7 @@ import python from 'highlight.js/lib/languages/python'
 import sql from 'highlight.js/lib/languages/sql'
 import typescript from 'highlight.js/lib/languages/typescript'
 import katex from 'katex'
+import { jianyu } from './jianyu'
 import { mapPosition } from './readingPosition'
 import ShelfTree from './ShelfTree.vue'
 import { isDesktop, request, subscribe } from './bridge'
@@ -26,7 +27,7 @@ const glossary = [
   ['篇目', '章节目录'], ['轻阅', '快速查看单个文件'], ['静阅', '沉浸式阅读'], ['笺衣', '主题与排版设置'],
 ]
 const preferences = reactive<Preferences>({
-  theme: 'paper', fontSize: 18, width: 900, outline: true, glossarySeen: false, bookmarks: [], positions: {},
+  poetry: true, theme: 'paper', fontSize: 18, width: 900, outline: true, glossarySeen: false, bookmarks: [], positions: {},
 })
 const tabs = ref<ReaderDocument[]>([])
 const activePath = ref('')
@@ -118,6 +119,29 @@ const readingStyle = computed(() => ({
   '--reading-size': preferences.fontSize + 'px',
   '--reading-width': preferences.width + 'px',
 }))
+
+const launching = ref(false)
+const verseNotice = ref<'open' | 'bookmark' | 'import'>()
+let verseTimer = 0
+let launchTimer = 0
+
+function clearVerse() {
+  clearTimeout(verseTimer)
+  verseNotice.value = undefined
+}
+
+function showVerse(scene: NonNullable<typeof verseNotice.value>) {
+  clearVerse()
+  if (!loaded.value || !preferences.poetry || quiet.value) return
+  launching.value = false
+  verseNotice.value = scene
+  verseTimer = window.setTimeout(clearVerse, scene === 'bookmark' ? 2000 : 2500)
+}
+
+watch([quiet, () => preferences.poetry, alert, updateError], () => {
+  clearVerse()
+  launching.value = false
+})
 
 function rememberPosition() {
   const path = activePath.value
@@ -287,7 +311,8 @@ async function chooseFolder() {
   await perform(async () => {
     const folder = await request<string | null>('chooseFolder')
     if (!folder) return
-    if (!directories.value.includes(folder) && folder !== sampleFolder) {
+    const added = !directories.value.includes(folder) && folder !== sampleFolder
+    if (added) {
       directories.value = [...directories.value, folder]
       await refreshShelf()
     }
@@ -297,6 +322,7 @@ async function chooseFolder() {
       children[folder] = await request('list', folder)
       expanded.add(folder)
     }
+    if (added) showVerse('import')
     persist()
   })
 }
@@ -353,11 +379,13 @@ async function chooseFiles() {
 }
 
 async function openBatch(documents: ReaderDocument[], quick: boolean) {
+  const added = documents.some(doc => !tabs.value.some(tab => tab.path === doc.path))
   for (const document of documents)
     setTab(document)
   if (documents.length) {
     if (quick) sidebar.value = false
     await activate(documents[0].path)
+    if (added) showVerse('open')
   }
 }
 
@@ -373,8 +401,7 @@ async function openPath(path: string) {
   await perform(async () => {
     const document = tabs.value.find(tab => tab.path === path) ?? await request<ReaderDocument>('read', path)
     if (document) {
-      setTab(document)
-      await activate(document.path)
+      await openBatch([document], false)
     }
   })
 }
@@ -422,7 +449,10 @@ watch([activePath, showSource], async ([path, source], [previous, wasSource]) =>
 
 async function activate(path: string, track = true) {
   const generation = ++activation
-  if (activePath.value !== path) rememberPosition()
+  if (activePath.value !== path) {
+    rememberPosition()
+    clearVerse()
+  }
   activePath.value = path
   if (showSource.value) {
     syncDraft(active.value)
@@ -765,8 +795,7 @@ async function followLink(event: MouseEvent) {
       const url = new URL(href)
       const linked = await request<ReaderDocument>('readLink', url.pathname.slice(1))
       if (!linked) return
-      setTab(linked)
-      await activate(linked.path)
+      await openBatch([linked], false)
       if (url.hash) jump(decodeURIComponent(url.hash.slice(1)))
     } else if (/^https?:\/\//i.test(href)) {
       await request('externalLink', href)
@@ -874,6 +903,8 @@ function toggleBookmark(path = activePath.value) {
   preferences.bookmarks = preferences.bookmarks.includes(path)
     ? preferences.bookmarks.filter(item => item !== path)
     : [path, ...preferences.bookmarks]
+  if (preferences.bookmarks.includes(path)) showVerse('bookmark')
+  else clearVerse()
   persist()
 }
 
@@ -891,6 +922,7 @@ function toggleQuiet() {
 }
 
 function shortcuts(event: KeyboardEvent) {
+  launching.value = false
   if (closeRequest.value || trashDialog.value?.open) return
   if (contextMenu.value) {
     contextMenu.value = undefined
@@ -943,6 +975,10 @@ onMounted(async () => {
     directories.value = startup.directories
     const saved = startup.settings.preferences
     Object.assign(preferences, saved)
+    if (preferences.poetry && !startup.startDocuments.length && !reducedMotion.matches) {
+      launching.value = true
+      launchTimer = window.setTimeout(() => { launching.value = false }, 1200)
+    }
     recent.value = (saved as { history?: string[] } | undefined)?.history ?? startup.settings.recent ?? []
     await refreshShelf()
     for (const label of ['随笔', '笔记']) {
@@ -984,6 +1020,8 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  clearVerse()
+  clearTimeout(launchTimer)
   window.removeEventListener('keydown', shortcuts)
   stopListening()
   clearInterval(refreshTimer)
@@ -992,7 +1030,11 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="app" @contextmenu.prevent="openMenu($event)" @pointerdown="contextMenu = undefined" :data-theme="preferences.theme" :class="{ 'no-sidebar': !sidebar || quiet, 'no-outline': !showOutline && !showSyntax, 'with-syntax': showSyntax, quiet }">
+  <div class="app" @contextmenu.prevent="openMenu($event)" @pointerdown="contextMenu = undefined; launching = false" @wheel.passive="launching = false" :data-theme="preferences.theme" :class="{ 'no-sidebar': !sidebar || quiet, 'no-outline': !showOutline && !showSyntax, 'with-syntax': showSyntax, quiet }">
+    <div v-if="launching && !alert" class="verse-launch" aria-hidden="true">
+      <div class="verse-stamp"></div>
+      <span>{{ jianyu.launch.verse }}</span>
+    </div>
     <header class="topbar">
       <div class="bar-left">
         <button class="icon-button" :class="{ pressed: sidebar && !quiet }" :aria-label="sidebar ? '收起藏笺' : '显示藏笺'" :aria-pressed="sidebar && !quiet" @click="quiet ? toggleQuiet() : sidebar = !sidebar"><PanelLeft /></button>
@@ -1081,6 +1123,7 @@ onBeforeUnmount(() => {
       </div>
       <div ref="reader" class="reader-scroll" @scroll.passive="onScroll" @scrollend="saveSettings">
         <textarea v-if="active && showSource && activeDraft" :key="'editor:' + active.path" ref="editor" @scroll.passive="onScroll" @scrollend="saveSettings"
+          :placeholder="preferences.poetry && isNewDocument(activePath) ? jianyu.newDocument.verse : undefined"
           :value="activeDraft.text" @beforeinput="rememberSelection" @input="recordEdit" @compositionend="recordEdit" class="document source-document source-editor" :style="readingStyle"
           aria-label="编辑 Markdown 原文" :readonly="savingPath === active.path" spellcheck="false"></textarea>
         <pre v-else-if="active && showSource" :key="active.path" ref="article" class="document source-document"
@@ -1089,8 +1132,15 @@ onBeforeUnmount(() => {
           :style="readingStyle"
           v-html="activeDraft?.preview ?? active.html" @click="followLink" />
         <div v-else class="empty">
+          <div v-if="loaded && preferences.poetry" class="verse-home">
+            <div class="verse-stamp"></div>
+            <h1>{{ jianyu.home.verse }}</h1>
+            <p>唐 · {{ jianyu.home.author }}《{{ jianyu.home.work }}》</p>
+          </div>
+          <template v-else>
           <div class="seal"><Mail /></div><h1>尺素</h1>
           <p>{{ loaded ? '打开一份 Markdown，或从藏笺继续阅读。' : '正在打开尺素…' }}</p>
+          </template>
           <div v-if="loaded" class="empty-actions">
             <button :disabled="!isDesktop" @click="newDocument"><FilePlus2 />新建文档</button>
             <button :disabled="!isDesktop" @click="chooseFiles"><FileText />打开文件</button>
@@ -1124,6 +1174,12 @@ onBeforeUnmount(() => {
     </div>
 
     <footer class="statusbar">
+      <div v-if="verseNotice && !alert && !updateError && !savingPath" :key="verseNotice"
+        class="verse-notice" :class="{ floating: verseNotice !== 'open', collected: verseNotice === 'bookmark' }" role="status">
+        <strong v-if="verseNotice === 'bookmark'">已收入珍笺</strong>
+        <strong v-if="verseNotice === 'import'">已添加到藏笺</strong>
+        {{ jianyu[verseNotice].verse }}
+      </div>
       <span class="status-name" :title="isNewDocument(activePath) ? '尚未保存' : active?.path">{{ active?.name ?? '' }}</span>
       <template v-if="active">
         <button v-if="!isNewDocument(activePath)" class="icon-button bookmark-button" :class="{ pressed: isBookmarked }" :aria-pressed="isBookmarked" :aria-label="isBookmarked ? '取消收藏' : '收藏当前文档'" :title="isBookmarked ? '取消收藏' : '收藏当前文档'" @click="toggleBookmark()"><Bookmark /></button>
@@ -1168,6 +1224,7 @@ onBeforeUnmount(() => {
     </section>
     <section v-if="popover === 'appearance'" class="popover appearance-popover" aria-label="笺衣 · 主题与排版">
       <header><h2>笺衣</h2><button class="icon-button" aria-label="关闭笺衣" @click="popover = null"><X /></button></header>
+      <label class="verse-option"><input v-model="preferences.poetry" type="checkbox" @change="saveSettings">笺语 · 显示诗词与启动动画</label>
       <div class="theme-switch"><button :aria-pressed="preferences.theme === 'paper'" @click="preferences.theme = 'paper'; persist()">素白</button><button :aria-pressed="preferences.theme === 'night'" @click="preferences.theme = 'night'; persist()">墨夜</button></div>
       <label>正文字号 <output>{{ preferences.fontSize }} px</output><input v-model.number="preferences.fontSize" type="range" min="14" max="26" @input="persist"></label>
       <label>正文宽度 <output>{{ preferences.width }} px</output><input v-model.number="preferences.width" type="range" min="520" max="1100" step="10" @input="persist"></label>

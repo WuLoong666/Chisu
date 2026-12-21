@@ -15,6 +15,7 @@ export interface ShelfEntry {
 }
 
 export interface Preferences {
+  poetry: boolean
   theme: 'paper' | 'night'
   fontSize: number
   width: number
