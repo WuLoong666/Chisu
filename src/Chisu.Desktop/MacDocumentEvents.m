@@ -88,3 +88,79 @@ bool ChisuPaste(void)
 {
     return [NSApp sendAction:@selector(paste:) to:nil from:nil];
 }
+
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+
+typedef void (*DefaultReply)(int, int, const char *);
+static BOOL changingDefault;
+
+static BOOL IsChisu(NSURL *url)
+{
+    return url && [[[NSBundle bundleWithURL:url] bundleIdentifier]
+                   isEqualToString:NSBundle.mainBundle.bundleIdentifier];
+}
+
+static void SetMarkdownHandler(NSURL *target, UTType *type, int request, DefaultReply reply)
+    API_AVAILABLE(macos(12.0))
+{
+    [NSWorkspace.sharedWorkspace setDefaultApplicationAtURL:target toOpenContentType:type
+        completionHandler:^(NSError *error) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                changingDefault = NO;
+                NSURL *current = [NSWorkspace.sharedWorkspace URLForApplicationToOpenContentType:type];
+                BOOL applied = [current.URLByResolvingSymlinksInPath isEqual:target.URLByResolvingSymlinksInPath];
+                reply(request, IsChisu(current), error || !applied ? "系统未更改默认打开方式，请重试。" : "");
+            });
+        }];
+}
+
+void ChisuMarkdownDefault(int request, int action, DefaultReply reply)
+{
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (@available(macOS 12.0, *)) {
+            UTType *type = [UTType typeWithIdentifier:@"net.daringfireball.markdown"];
+            if (!type) {
+                reply(request, -1, "系统未识别 Markdown 类型。");
+                return;
+            }
+            NSWorkspace *workspace = NSWorkspace.sharedWorkspace;
+            NSURL *current = [workspace URLForApplicationToOpenContentType:type];
+            BOOL enabled = IsChisu(current);
+            if (action < 0 || enabled == action || changingDefault) {
+                reply(request, enabled, "");
+                return;
+            }
+            changingDefault = YES;
+            NSUserDefaults *settings = NSUserDefaults.standardUserDefaults;
+            NSString *key = @"ChisuPreviousMarkdownApp";
+            if (action == 1) {
+                NSString *identifier = current ? [NSBundle bundleWithURL:current].bundleIdentifier : nil;
+                if (identifier) [settings setObject:identifier forKey:key];
+                else [settings removeObjectForKey:key];
+                SetMarkdownHandler(NSBundle.mainBundle.bundleURL, type, request, reply);
+                return;
+            }
+            NSString *previous = [settings stringForKey:key];
+            NSURL *target = previous ? [workspace URLForApplicationWithBundleIdentifier:previous] : nil;
+            if (target && !IsChisu(target)) {
+                SetMarkdownHandler(target, type, request, reply);
+                return;
+            }
+            NSOpenPanel *panel = NSOpenPanel.openPanel;
+            panel.directoryURL = [NSURL fileURLWithPath:@"/Applications"];
+            panel.allowedContentTypes = @[UTTypeApplicationBundle];
+            panel.message = @"请选择接替尺素打开 Markdown 文档的应用。";
+            panel.prompt = @"设为默认";
+            [panel beginWithCompletionHandler:^(NSModalResponse result) {
+                if (result != NSModalResponseOK || !panel.URL || IsChisu(panel.URL)) {
+                    changingDefault = NO;
+                    reply(request, enabled, "已保留原来的打开方式。");
+                    return;
+                }
+                SetMarkdownHandler(panel.URL, type, request, reply);
+            }];
+        } else {
+            reply(request, -1, "此功能需要 macOS 12 或更高版本。");
+        }
+    });
+}

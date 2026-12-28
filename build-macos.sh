@@ -29,7 +29,7 @@ dotnet publish src/Chisu.Desktop/Chisu.Desktop.csproj \
     -c Release -r osx-arm64 --self-contained true \
     -p:PublishSingleFile=true -p:DebugType=None \
     -o "$binaries"
-xcrun clang -Wall -Wextra -fobjc-arc -framework AppKit -dynamiclib \
+xcrun clang -Wall -Wextra -fobjc-arc -framework AppKit -framework UniformTypeIdentifiers -dynamiclib \
     src/Chisu.Desktop/MacDocumentEvents.m -o "$binaries/libChisuDocumentEvents.dylib"
 
 while IFS= read -r -d '' library; do

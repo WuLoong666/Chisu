@@ -6,6 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Chisu.Tests" />
     <ProjectReference Include="../Chisu.Core/Chisu.Core.csproj" />
     <PackageReference Include="Photino.NET" Version="4.0.16" />
   </ItemGroup>

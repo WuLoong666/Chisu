@@ -1,0 +1,69 @@
+/* 全局基础样式、主题变量和网格布局 */
+:root {
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+button, input { font: inherit; color: inherit; }
+button {
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+button:disabled { opacity: .38; cursor: default; }
+button:focus-visible, input:focus-visible, a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+svg { width: 19px; height: 19px; flex: none; stroke-width: 1.65; }
+.app {
+  --paper: #faf9f6;
+  --panel: #f2efea;
+  --bar: #f5f2ee;
+  --line: #dfd9d0;
+  --ink: #30342f;
+  --title: #20221d;
+  --muted: #69675f;
+  --accent: #984638;
+  --seal: #a14b3e;
+  --selected: #eaddd6;
+  --hover: #eae5df;
+  --surface: #f9f5ed;
+  --code: #f0ede7;
+  --serif: "Songti SC", "Noto Serif CJK SC", SimSun, Georgia, serif;
+  --left-width: clamp(186px, 19.15vw, 292px);
+  --sidebar-size: var(--left-width);
+  --right-width: clamp(150px, 18.35vw, 272px);
+  --outline-size: var(--right-width);
+  display: grid;
+  height: 100dvh;
+  min-height: 0;
+  grid-template-columns: var(--sidebar-size) minmax(0, 1fr) var(--outline-size);
+  grid-template-rows: 51px minmax(0, 1fr) 32px;
+  grid-template-areas: "top top top" "sidebar reader outline" "sidebar status status";
+  color: var(--ink);
+  background: var(--paper);
+  font-size: 14px;
+}
+.app[data-theme=night] {
+  color-scheme: dark;
+  --paper: #30322e;
+  --panel: #252723;
+  --bar: #2a2c28;
+  --line: #454740;
+  --ink: #e4e2d9;
+  --title: #f1efe7;
+  --muted: #b7b6ab;
+  --accent: #e2a393;
+  --seal: #88483b;
+  --selected: #4c3a34;
+  --hover: #363934;
+  --surface: #353630;
+  --code: #282a26;
+}
+.app.no-sidebar { --sidebar-size: 0px; }
+.app.no-outline { --outline-size: 0px; }
+.app.quiet { grid-template-rows: 39px minmax(0, 1fr) 0; }

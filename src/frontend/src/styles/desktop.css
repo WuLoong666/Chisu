@@ -1,0 +1,23 @@
+/* 默认打开方式与离线文件恢复入口 */
+.toolbar .default-toggle { display: flex; justify-content: center; gap: 3px; width: 54px; }
+.default-toggle:disabled .handler-switch { opacity: .4; }
+.default-toggle[aria-checked=true] svg { color: var(--accent); }
+.default-toggle::after { max-width: min(300px, 45vw); }
+.handler-switch { width: 26px; padding: 2px; border-radius: 12px; background: var(--muted); }
+.handler-switch::before {
+  content: '';
+  display: block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #fff;
+}
+[aria-checked=true] .handler-switch { background: var(--seal); }
+[aria-checked=true] .handler-switch::before { transform: translateX(12px); }
+@media (prefers-reduced-motion: no-preference) {
+  .handler-switch::before { transition: transform 160ms ease; }
+}
+
+.missing-tab { display: flex; align-items: center; gap: 6px; color: var(--accent); padding: 6px 4px; }
+.missing-tab button:first-child { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.missing-tab svg { width: 14px; height: 14px; }

@@ -1,0 +1,80 @@
+/* 篇目、状态栏、空白页、浮层与响应式布局 */
+.outline {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--right-width);
+  background: var(--paper);
+  border-left: 1px solid var(--line);
+  padding: 20px 13px;
+  font: 17px/1.3 var(--serif);
+  overflow: auto;
+  min-width: 0;
+}
+.outline-header { display: flex; align-items: center; gap: 12px; color: var(--title); border-bottom: 1px solid var(--line); padding: 4px 7px 14px; margin-bottom: 12px; }
+.outline-items { display: grid; gap: 4px; }
+.outline-items button {
+  position: relative;
+  margin-left: calc(var(--level) * 12px);
+  padding: 6px 6px 6px 13px;
+  overflow-wrap: anywhere;
+  text-align: left;
+  border-radius: 4px;
+}
+.outline-items button:hover { background: var(--hover); }
+.outline-items .current { color: var(--accent); font-weight: 700; }
+.outline-items .current::before { content: ""; position: absolute; left: 2px; top: 4px; bottom: 4px; border-left: 2px solid var(--accent); }
+.statusbar { grid-area: status; display: flex; align-items: center; gap: 17px; background: var(--bar); border-top: 1px solid var(--line); padding: 0 15px; color: var(--muted); font-size: 12px; }
+.status-name { min-width: 0; flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--ink); }
+.progress { min-width: 36px; text-align: right; font-variant-numeric: tabular-nums; }
+.bookmark-button { width: 25px; height: 24px; }
+.bookmark-button svg { width: 15px; height: 15px; }
+.bookmark-button.pressed { color: var(--accent); }
+.bookmark-button.pressed svg { fill: var(--selected); }
+.find-bar, .notice { display: flex; align-items: center; gap: 6px; padding: 5px 13px; border-bottom: 1px solid var(--line); background: var(--bar); }
+.find-bar > span { min-width: 50px; text-align: right; color: var(--muted); }
+.find-bar input { flex: auto; max-width: 300px; }
+.notice { color: var(--accent); justify-content: space-between; }
+.empty { margin: 13vh auto 0; max-width: 375px; padding: 15px; text-align: center; }
+.empty .seal { margin: 0 auto; }
+.empty h1 { color: var(--title); font: bold 42px/1 var(--serif); margin: 18px 0; }
+.empty p { color: var(--muted); }
+.empty-actions { display: flex; justify-content: center; gap: 6px; flex-wrap: wrap; }
+.empty-actions button { display: flex; align-items: center; gap: 4px; border: 1px solid var(--line); padding: 6px 8px; border-radius: 5px; }
+.empty-actions svg { width: 15px; height: 15px; }
+.dismiss-layer { position: fixed; inset: 0; z-index: 2; }
+.popover {
+  position: fixed;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  box-shadow: 0 9px 26px #1e170f26, 0 2px 6px #1e170f12;
+  z-index: 3;
+  padding: 13px 16px;
+  width: min(296px, calc(100vw - 25px));
+}
+.popover header { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+.popover h2 { margin: 0; font: 700 21px/1.3 var(--serif); color: var(--title); }
+.popover .icon-button { width: 26px; height: 26px; }
+.popover .icon-button svg { width: 16px; height: 16px; }
+.glossary-popover { top: 165px; left: calc(var(--sidebar-size) - 9px); }
+.glossary-popover::before { content: ""; width: 13px; height: 13px; border: solid var(--line); border-width: 1px 0 0 1px; background: var(--surface); position: absolute; left: -8px; top: 9px; transform: rotate(-45deg); }
+.glossary-popover dl { margin: 0; }
+.glossary-popover dl div { display: grid; grid-template-columns: 34% 1fr; padding: 6px 4px; border-bottom: 1px solid var(--line); font: 16px/1.2 var(--serif); }
+.glossary-popover dl div:last-child { border: 0; }
+.glossary-popover dt { color: var(--accent); font-weight: 700; }
+.glossary-popover dd { margin: 0; }
+.appearance-popover { top: 54px; right: 12px; }
+.theme-switch { display: flex; gap: 7px; margin: 11px 0; }
+.theme-switch button { flex: 1; border-radius: 5px; padding: 7px; background: var(--bar); border: 1px solid var(--line); }
+.theme-switch button[aria-pressed=true] { color: var(--accent); background: var(--selected); }
+.appearance-popover label { display: block; margin-top: 10px; }
+.appearance-popover output { float: right; color: var(--muted); }
+.appearance-popover input { width: 100%; accent-color: var(--accent); }
+.quiet .bar-left, .quiet .tabs, .quiet .statusbar { display: none; }
+.quiet .topbar { justify-content: end; }
+@media (max-width: 850px) {
+  .app:not(.no-sidebar) { --right-width: 135px; }
+  .document { padding-inline: 22px; }
+  .brand { gap: 7px; }
+  .toolbar { padding: 0 5px; }
+}

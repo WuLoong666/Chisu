@@ -1,4 +1,4 @@
-// Map a point near the top of the viewport to a fractional Markdown line.
+// 用小数行号表示行内位置。切换视图时先从滚动距离推算行号，再按目标布局还原滚动距离。
 function interpolate(x: number, a: number, b: number, from: number, to: number) {
   return b <= a ? from : from + Math.max(0, Math.min(1, (x - a) / (b - a))) * (to - from)
 }
@@ -8,7 +8,7 @@ export function mapPosition(view: HTMLElement, content: HTMLElement, text: strin
   const y = view.scrollTop + offset
   const lines = text.split('\n')
   if (content instanceof HTMLTextAreaElement) {
-    // Mirror the editor's wrapping, including long lines and Chinese text.
+    // 复制编辑框的宽度和排版，在不可见的镜像节点中测量中文和长行折行后的实际高度。
     const mirror = document.createElement('div')
     mirror.className = 'document source-document'
     mirror.style.cssText = content.style.cssText

@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Chisu.Core;
 
+/// <summary>导出离线预览所需的目录、文档和链接索引，并将会话图片地址替换为本地相对路径。</summary>
 internal static class Preview
 {
     internal static void Export(string destination, Reader reader, string sampleFolder, string samplePath, string notesPath,

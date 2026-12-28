@@ -1,63 +1,6 @@
-export interface ReaderDocument {
-  path: string
-  name: string
-  html: string
-  source: string
-  canEdit: boolean
-  revision: string
-  encoding: string
-}
-
-export interface ShelfEntry {
-  path: string
-  name: string
-  directory: boolean
-}
-
-export interface Preferences {
-  poetry: boolean
-  theme: 'paper' | 'night'
-  fontSize: number
-  width: number
-  outline: boolean
-  glossarySeen: boolean
-  bookmarks: string[]
-  positions: Record<string, number>
-  session?: {
-    paths: string[]
-    active: string
-    sourcePaths: string[]
-    sourcePositions: Record<string, number>
-  }
-}
-
-export interface Startup {
-  sampleFolder: string
-  samplePath: string
-  notesPath: string
-  directories: string[]
-  startDocuments: ReaderDocument[]
-  launchErrors: string[]
-  settings: { recent?: string[]; preferences?: Partial<Preferences> }
-}
-
-interface Preview {
-  sampleFolder: string
-  samplePath: string
-  notesPath: string
-  directories: Record<string, ShelfEntry[]>
-  documents: Record<string, ReaderDocument>
-  links: Record<string, string>
-}
-
-interface HostMessage {
-  id?: number
-  result?: unknown
-  error?: string
-  eventName?: 'open' | 'notice' | 'exitRequested'
-  documents?: ReaderDocument[]
-  text?: string
-}
+import { previewRequest } from './previewBridge'
+import { isHostEvent, validResult, type Command, type Commands, type HostEvent, type Result } from './protocol'
+export type { Preferences, ReaderDocument, ShelfEntry, Startup } from './protocol'
 
 const native = window.external as unknown as {
   sendMessage?: (message: string) => void
@@ -65,62 +8,57 @@ const native = window.external as unknown as {
 }
 export const isDesktop = !!native?.sendMessage && !!native.receiveMessage
 let nextId = 0
-const pending = new Map<number, (message: HostMessage) => void>()
-const subscribers = new Set<(message: HostMessage) => void>()
-let preview: Promise<Preview> | undefined
+const pending = new Map<number, (reply: Record<string, unknown>) => void>()
+const subscribers = new Set<(message: HostEvent) => void>()
 
+// 系统事件与请求回复共用一个通道。按编号匹配回复，忽略迟到和重复的消息。
 native?.receiveMessage?.((data) => {
-  const message = JSON.parse(data) as HostMessage
-  if (message.eventName) {
-    subscribers.forEach(callback => callback(message))
-  } else if (message.id !== undefined) {
-    pending.get(message.id)?.(message)
-    pending.delete(message.id)
+  let message: unknown
+  try { message = JSON.parse(data) }
+  catch { return }
+  if (!message || typeof message !== 'object' || Array.isArray(message)) return
+  if ('eventName' in message) {
+    if (isHostEvent(message)) subscribers.forEach(callback => callback(message))
+    return
   }
+  if (!('id' in message) || typeof message.id !== 'number') return
+  const callback = pending.get(message.id)
+  pending.delete(message.id)
+  callback?.(message)
 })
 
-export function subscribe(callback: (message: HostMessage) => void) {
+export function subscribe(callback: (message: HostEvent) => void) {
   subscribers.add(callback)
   return () => subscribers.delete(callback)
 }
 
-export function request<T>(command: string, value?: unknown): Promise<T> {
-  if (!isDesktop)
-    return previewRequest(command, value) as Promise<T>
+/** 返回类型由命令决定。桌面端收到的 JSON 必须通过对应命令的检查。 */
+export async function request<K extends Command>(command: K, ...args: Commands[K]['args']): Promise<Result<K>> {
+  const [value] = args
+  if (!isDesktop) {
+    const result = await previewRequest(command, value)
+    if (!validResult(command, result)) throw new Error('预览数据格式不正确。')
+    return result
+  }
 
-  return new Promise<T>((resolve, reject) => {
+  return new Promise((resolve, reject) => {
     const id = ++nextId
+    // 文件选择和保存需要等待用户操作，使用较长的超时。
     const timer = window.setTimeout(() => {
       pending.delete(id)
       reject(new Error('桌面应用响应超时。'))
-    }, command.startsWith('choose') ? 600_000 : 15_000)
+    }, command.startsWith('choose') || command === 'saveDocument' ? 600_000 : 15_000)
     pending.set(id, message => {
       clearTimeout(timer)
-      if (message.error) reject(new Error(message.error))
-      else resolve(message.result as T)
+      if (typeof message.error === 'string') reject(new Error(message.error))
+      else if (validResult(command, message.result)) resolve(message.result)
+      else reject(new Error('桌面应用返回的数据格式不正确。'))
     })
-    native.sendMessage!(JSON.stringify({ id, command, value }))
+    try { native.sendMessage!(JSON.stringify({ id, command, value })) }
+    catch (error) {
+      clearTimeout(timer)
+      pending.delete(id)
+      reject(error)
+    }
   })
-}
-
-async function previewRequest(command: string, value: unknown) {
-  preview ??= fetch('./preview.json').then(response => {
-    if (!response.ok) throw new Error('请通过尺素桌面应用启动阅读器。')
-    return response.json() as Promise<Preview>
-  })
-  const data = await preview
-  switch (command) {
-    case 'initialize':
-      return {
-        sampleFolder: data.sampleFolder, samplePath: data.samplePath, notesPath: data.notesPath,
-        directories: [], startDocuments: [], launchErrors: [],
-        settings: JSON.parse(localStorage.getItem('chisu-preview') ?? '{}'),
-      } satisfies Startup
-    case 'list': return data.directories[String(value)] ?? []
-    case 'read': return data.documents[String(value)] ?? null
-    case 'readLink': return data.documents[data.links[String(value)]] ?? null
-    case 'save': localStorage.setItem('chisu-preview', JSON.stringify(value)); return null
-    case 'externalLink': window.open(String(value), '_blank', 'noopener,noreferrer'); return null
-    default: return null
-  }
 }

@@ -7,7 +7,8 @@
     "node": "26.x"
   },
   "scripts": {
-    "build": "vue-tsc --noEmit && vite build"
+    "build": "vue-tsc --noEmit && vite build",
+    "test": "vue-tsc -p tsconfig.tests.json --noEmit && vitest run"
   },
   "dependencies": {
     "@types/katex": "0.16.8",
@@ -18,8 +19,11 @@
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "6.1.1",
+    "@vue/test-utils": "2.4.6",
+    "jsdom": "27.4.0",
     "typescript": "5.9.3",
     "vite": "7.3.7",
+    "vitest": "4.0.18",
     "vue-tsc": "3.4.1"
   }
 }

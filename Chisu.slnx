@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Chisu.Core/Chisu.Core.csproj" />
+    <Project Path="src/Chisu.Desktop/Chisu.Desktop.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Chisu.Tests/Chisu.Tests.csproj" />
+  </Folder>
+</Solution>

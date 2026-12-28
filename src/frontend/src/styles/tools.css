@@ -1,0 +1,47 @@
+/* 语法说明与右键菜单 */
+.app { --syntax-width: clamp(210px, 26vw, 320px); }
+.app.with-syntax { --outline-size: var(--syntax-width); }
+.syntax-help { padding-top: 0; font-size: 15px; }
+.syntax-help .outline-header {
+  position: sticky;
+  top: 0;
+  justify-content: space-between;
+  background: var(--paper);
+  padding: 10px 0;
+}
+.syntax-help section { margin-bottom: 18px; }
+.syntax-help section strong { color: var(--accent); }
+.syntax-help p { margin: 5px 0 7px; font: 13px/1.6 system-ui, sans-serif; }
+.syntax-help pre {
+  margin: 0;
+  padding: 8px;
+  border-radius: 6px;
+  background: var(--bar);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 13px/1.6 Menlo, monospace;
+  user-select: text;
+}
+
+.context-menu {
+  position: fixed;
+  z-index: 20;
+  width: 178px;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--surface);
+  box-shadow: 0 6px 24px #20180e26;
+}
+.context-menu button {
+  display: block;
+  width: 100%;
+  height: 35px;
+  padding: 0 12px;
+  border-radius: 6px;
+  text-align: left;
+  font-size: 14px;
+}
+.context-menu button:hover { background: var(--hover); }
+.context-menu .danger { color: var(--accent); }
+.close-dialog { overflow-wrap: anywhere; }

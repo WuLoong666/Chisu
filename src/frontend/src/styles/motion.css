@@ -1,0 +1,52 @@
+/* 标签转场和侧栏收展，遵循系统减少动态效果设置 */
+.tabs { position: relative; }
+@media (prefers-reduced-motion: no-preference) {
+  .tab, .tab-close, .tree-row, .icon-button {
+    transition: background-color 140ms ease, color 140ms ease;
+  }
+  .tabs .tab-move, .tabs .tab-enter-active {
+    transition: transform 210ms cubic-bezier(.22,.75,.25,1), opacity 150ms ease,
+                background-color 140ms ease, color 140ms ease;
+  }
+  .tabs .tab-leave-active {
+    position: absolute;
+    pointer-events: none;
+    transition: opacity 115ms ease-out, transform 145ms ease-out;
+  }
+  .tab-enter-from { opacity: 0; transform: translateY(5px) scale(.97); }
+  .tab-leave-to { opacity: 0; transform: translateY(-4px) scale(.96); }
+  .popover, .context-menu, .close-dialog[open], .shelf-tree .shelf-tree {
+    animation: reveal-panel 170ms cubic-bezier(.22,.75,.25,1);
+  }
+}
+@keyframes reveal-panel {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}
+
+.left-rail, .right-rail {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.left-rail { grid-area: sidebar; }
+.right-rail { grid-area: outline; }
+.right-rail .syntax-help { width: var(--syntax-width); }
+.left-rail[inert] .sidebar, .right-rail .outline[inert] {
+  opacity: 0;
+  pointer-events: none;
+}
+.left-rail[inert] .sidebar { transform: translateX(-18px); }
+.right-rail .outline[inert] { transform: translateX(18px); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .app {
+    --panel-motion: 240ms cubic-bezier(.22,.75,.25,1);
+    transition: grid-template-columns var(--panel-motion);
+  }
+  .bar-left { transition: width var(--panel-motion); }
+  .sidebar, .outline {
+    transition: transform var(--panel-motion), opacity 160ms ease;
+  }
+}
