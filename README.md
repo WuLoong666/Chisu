@@ -23,14 +23,49 @@ open "artifacts/Chisu.app"
 
 记录与偏好保存在 macOS 应用支持目录内的 `Chisu/library.json`。文档保留原位置，编辑后需主动保存。代码高亮和 KaTeX 随应用离线打包。相对图片支持 PNG、JPEG、WebP、GIF 和 AVIF，远程图片默认不加载。当前版本用 JSON 保存轻量元数据。
 
+## C# 自动化测试
+
+在仓库根目录使用 .NET 10 SDK 运行，首次运行需要从 NuGet 还原依赖。
+
+```sh
+dotnet test Chisu.slnx -c Release
+```
+
+只运行文档读写测试可追加 `--filter FullyQualifiedName~DocumentFileTests`。生成测试报告可追加 `--logger trx --results-directory artifacts/TestResults`。
+
+每个用例使用独立的临时目录，结束时清理。测试通过回调模拟移入废纸篓，不读写真实用户配置，也无需构建前端。原生窗口、快捷键和系统文件关联仍需在 macOS 上手动验收。
+
 ## 代码目录
 
 | 路径 | 内容 |
 | --- | --- |
 | `src/Chisu.Core` | 目录扫描、Markdown 解析、标题锚点与相对资源 |
 | `src/Chisu.Desktop` | Photino 宿主、AppKit 文档事件、文件监听、设置与样例 |
+| `tests/Chisu.Tests` | xUnit 测试，覆盖文档读写、Markdown 渲染、藏笺、配置和启动恢复 |
 | `src/frontend` | Vue 阅读界面、消息桥和排版 |
 | `probes/phase0` | 桌面技术验证样机 |
+
+## 前端自动化测试
+
+在仓库根目录运行以下命令。首次安装或锁文件更新后执行第一条即可重新安装依赖。
+
+```sh
+npm --prefix src/frontend ci
+npm --prefix src/frontend test
+npm --prefix src/frontend run build
+```
+
+测试先通过 vue-tsc 检查类型，再用 Vitest 和 jsdom 运行。应用测试挂载真实的 App.vue，模拟桌面通信和浏览器动画接口。模块测试覆盖异步筛选、标签恢复、重复排版和默认应用请求。实际滚动位置、动画流畅度和 macOS 原生弹窗需在桌面端验收。
+
+前端入口负责协调文档操作和生命周期。标签栏、右侧面板和状态栏位于 `src/frontend/src/components`，编辑、阅读、搜索、藏笺等逻辑位于 `src/frontend/src/composables`。
+
+## 前端通信与样式维护
+
+新增桌面命令时，同步更新 C# 的 `DesktopBridge.Handle`、前端 `src/frontend/src/protocol.ts` 中的参数、返回值和运行时检查。调用方使用 `request` 按命令推断返回类型。系统主动推送的事件通过 `subscribe` 接收。浏览器预览由 `previewBridge.ts` 读取离线样例。
+
+`tests/bridge.test.ts` 用模拟宿主验证消息收发、异常处理和超时。`tests/protocol.types.ts` 由类型检查器验证错误调用会被拒绝。两者均由前端测试命令执行。
+
+`src/frontend/src/reader.css` 按原顺序导入 `styles` 目录下的各模块。样式使用全局选择器，调整导入顺序时需检查主题、浮层和侧栏动画。
 
 ## 前端预览
 
