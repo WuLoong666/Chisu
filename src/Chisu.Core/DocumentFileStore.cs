@@ -121,7 +121,7 @@ internal sealed class DocumentFileStore(DocumentLibrary library, MarkdownRendere
         }
     }
 
-    private static MemoryStream OpenSnapshot(string path, out string revision, bool requireWriteAccess = false)
+    internal static MemoryStream OpenSnapshot(string path, out string revision, bool requireWriteAccess = false)
     {
         var access = requireWriteAccess ? FileAccess.ReadWrite : FileAccess.Read;
         using var stream = new FileStream(path, FileMode.Open, access, FileShare.ReadWrite | FileShare.Delete);

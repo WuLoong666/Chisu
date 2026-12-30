@@ -106,3 +106,15 @@
 .text-button { color: var(--accent); font: 12px/1.4 -apple-system, sans-serif; white-space: nowrap; }
 .clear-recent { margin-left: auto; }
 .shelf-empty, .outline-empty { color: var(--muted); font-size: 13px; padding: 0 5px; }
+
+/* 寻笺复用藏笺的滚动容器，结果按文档分组。 */
+.seek .shelf-heading { justify-content: space-between; }
+.seek-summary, .seek-group small, .seek-hit span { font-size: 12px; color: var(--muted); }
+.seek-summary { margin: 2px 0 10px; }
+.seek-group { border-top: 1px solid var(--line); padding: 10px 0; }
+.seek-file, .seek-group small { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.seek-file { font: 600 16px/1.5 var(--serif); color: var(--title); }
+.seek-group small { margin-bottom: 5px; }
+.seek-hit { display: flex; width: 100%; gap: 7px; text-align: left; padding: 6px 4px; font-size: 13px; line-height: 1.55; border-radius: 5px; overflow-wrap: anywhere; }
+.seek-hit:hover, .seek-file:hover { background: var(--hover); }
+.seek mark { color: var(--accent); background: var(--selected); font-weight: 600; }

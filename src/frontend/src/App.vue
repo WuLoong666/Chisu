@@ -6,6 +6,7 @@ import {
   ChevronDown, ChevronUp, Clock3, FilePlus2, FileText, FolderOpen, Mail, Save, Search, Undo2, X,
 } from 'lucide-vue-next'
 import { useSession } from './composables/useSession'
+import { useRecovery } from './composables/useRecovery'
 import { useDocuments } from './composables/useDocuments'
 import { useShortcuts } from './composables/useShortcuts'
 import { useEditor } from './composables/useEditor'
@@ -17,6 +18,8 @@ import { useJianyu } from './composables/useJianyu'
 import { jianyu } from './jianyu'
 import { errorText } from './errors'
 import ReaderToolbar from './components/ReaderToolbar.vue'
+import { mapPosition } from './readingPosition'
+import type { SearchHit } from './protocol'
 import ReaderSidebar from './components/ReaderSidebar.vue'
 import ReaderDialogs from './components/ReaderDialogs.vue'
 import ReaderRail from './components/ReaderRail.vue'
@@ -36,7 +39,7 @@ const sessionState = useSession(tabState, editorState, library, alert)
 const { preferences, recent, loaded, persist, saveSettings, forgetUnavailable } = sessionState
 const { tabs, activePath, active, unavailable } = tabState
 const {
-  showSource, activeDraft, editing, isNewDocument,
+  showSource, activeDraft, editor, editing, isNewDocument,
   draftChanged, hasUnsavedDrafts, rememberSelection, recordEdit, moveHistory,
 } = editorState
 const { initializeShelf, refreshShelf } = library
@@ -65,8 +68,11 @@ const verses = useJianyu(preferences, loaded, quiet, alert, updateError)
 const {
   launching, verseNotice, showLaunch,
 } = verses
+const { pending, busy: recovering, dialog: recoveryDialog, check, decide, clearForExit } =
+  useRecovery(tabState, editorState, alert)
+const confirmDiscard = ref(false)
 const documents = useDocuments(tabState, editorState, library, sessionState, verses, {
-  sidebar, quiet, alert, updateError, rememberPosition, restoreView, closeSearch,
+  sidebar, quiet, alert, updateError, rememberPosition, restoreView, closeSearch, clearForExit,
 })
 const {
   savingPath, discardPath, closeDialog, closeRequest, resolvingClose, busy, exitBusy, settingsDialog,
@@ -128,8 +134,53 @@ function toggleQuiet() {
   void nextTick(updateScroll)
 }
 
+const sidebarView = ref<InstanceType<typeof ReaderSidebar>>()
+async function showShelfSearch() {
+  if (quiet.value) toggleQuiet()
+  sidebar.value = true
+  popover.value = null
+  closeSearch()
+  sidebarMode.value = 'search'
+  await nextTick()
+  sidebarView.value?.focusSearch()
+}
+
+async function locate(path: string, hit?: SearchHit) {
+  await openPath(path)
+  if (!hit || activePath.value !== path) return
+  const source = activeDraft.value?.text ?? active.value?.source.replace(/\r\n?/g, '\n') ?? ''
+  if (source.slice(hit.offset, hit.offset + hit.match.length) !== hit.match) {
+    alert.value = '内容已变化，请保存后重新寻笺。'
+    return
+  }
+  if (!showSource.value && article.value) {
+    searchTerm.value = hit.match
+    searchOpen.value = true
+    await nextTick()
+    if (activePath.value !== path) return
+    buildSearch()
+    const blocks = Array.from(article.value?.querySelectorAll<HTMLElement>('[data-line]') ?? [])
+    const block = blocks.reverse().find(node => Number(node.dataset.line) <= hit.line)
+    const marks = Array.from(article.value?.querySelectorAll('mark[data-search]') ?? [])
+    const local = marks.filter(mark => block?.contains(mark))
+    const prefix = source.split('\n').slice(Number(block?.dataset.line ?? 0), hit.line).join('\n')
+    const ordinal = prefix.toLowerCase().split(hit.match.toLowerCase()).length - 1
+    if (local[ordinal]) {
+      moveMatch(marks.indexOf(local[ordinal]))
+      return
+    }
+    // 链接地址等语法在排版视图不可见，切到原文选中命中位置。
+    closeSearch()
+    await toggleSource()
+  }
+  if (activePath.value !== path || !editor.value) return
+  editor.value.focus()
+  editor.value.setSelectionRange(hit.offset, hit.offset + hit.match.length)
+  editor.value.scrollTop = mapPosition(editor.value, editor.value, source, hit.line)
+}
+
 useShortcuts({
-  blocked: () => !!(exitBusy.value || settingsDialog.value?.open || closeRequest.value || trashDialog.value?.open),
+  blocked: () => !!(recoveryDialog.value?.open || exitBusy.value || settingsDialog.value?.open || closeRequest.value || trashDialog.value?.open),
   dismissLaunch: () => { launching.value = false },
   dismissMenu() {
     if (!contextMenu.value) return false
@@ -139,11 +190,12 @@ useShortcuts({
   escape() {
     if (popover.value) popover.value = null
     else if (searchOpen.value) closeSearch()
+    else if (sidebarMode.value === 'search' && sidebar.value && !quiet.value) sidebarMode.value = 'library'
     else if (showSyntax.value) syntaxOpen.value = false
     else if (quiet.value) toggleQuiet()
   },
   editing, canSave: () => !!activeDraft.value, canSearch: () => !!active.value && !editing.value,
-  moveHistory, newDocument, saveSource, showSearch, chooseFolder, chooseFiles,
+  moveHistory, newDocument, saveSource, showSearch, showShelfSearch, chooseFolder, chooseFiles,
 })
 
 onMounted(async () => {
@@ -169,6 +221,7 @@ onMounted(async () => {
     if (missing.length) notices.push('无法恢复文档：' + missing.join('、'))
     if (notices.length) alert.value = notices.join(' ')
     await request('ready')
+    await check()
     if (isDesktop) refreshTimer = window.setInterval(refreshDocument, 1250)
   })
 })
@@ -197,7 +250,7 @@ onBeforeUnmount(() => {
         :is-new-document="isNewDocument" @activate="activate" @close="closeTab" />
     </ReaderToolbar>
 
-    <ReaderSidebar v-model:mode="sidebarMode" :library="library" :sidebar="sidebar" :quiet="quiet"
+    <ReaderSidebar ref="sidebarView" @locate="locate" v-model:mode="sidebarMode" :library="library" :sidebar="sidebar" :quiet="quiet"
       :glossary-seen="preferences.glossarySeen" :glossary-open="popover === 'glossary'"
       :recent="recent" :bookmarks="preferences.bookmarks" :unavailable="unavailable" :active-path="activePath"
       @glossary="toggleGlossary" @appearance="toggleAppearance" @refresh="perform(refreshShelf)"
@@ -259,6 +312,7 @@ onBeforeUnmount(() => {
     <ReaderRail :active="!!active" :show-syntax="showSyntax" :show-outline="showOutline" :headings="headings"
       :current-heading="currentHeading" @close-syntax="syntaxOpen = false" @jump="jump" />
 
+    <button v-if="pending.length && !quiet" class="recovery-entry" @click="recoveryDialog?.showModal()">续笺 · {{ pending.length }}</button>
     <ReaderStatus :active="active" :unsaved="isNewDocument(activePath)" :progress="progress"
       :is-bookmarked="isBookmarked" :verse-notice="verseNotice" :hide-notice="!!(alert || updateError || savingPath)"
       @bookmark="toggleBookmark()" />
@@ -268,6 +322,22 @@ onBeforeUnmount(() => {
       <button v-for="item in contextMenu.items" :key="item.label" :class="{ danger: item.danger }"
         @click="contextMenu = undefined; item.run()">{{ item.label }}</button>
     </div>
+    <dialog ref="recoveryDialog" class="close-dialog recovery" aria-labelledby="recovery-title"
+      @cancel="recovering && $event.preventDefault()" @close="confirmDiscard = false">
+      <h2 id="recovery-title">续笺</h2>
+      <p>{{ confirmDiscard ? '放弃后将删除这些草稿，原文件不受影响。' : '上次离开时，尚有 ' + pending.length + ' 份未保存的书笺。' }}</p>
+      <ul>
+        <li v-for="item in pending" :key="item.id">
+          <span>{{ item.name }}<small>{{ item.path ?? '未命名文档' }}</small></span>
+          <time>{{ new Date(item.savedAt).toLocaleString('zh-CN') }}</time>
+        </li>
+      </ul>
+      <div class="close-actions">
+        <button :disabled="recovering" @click="confirmDiscard ? decide(false, activate) : confirmDiscard = true">{{ confirmDiscard ? '确认放弃' : '放弃草稿' }}</button>
+        <button :disabled="recovering" @click="recoveryDialog?.close()">稍后处理</button>
+        <button autofocus class="save-source" :disabled="recovering" @click="decide(true, activate)">恢复全部</button>
+      </div>
+    </dialog>
     <ReaderDialogs :handles="dialogHandles" :exit-busy="exitBusy" :deleting="deleting"
       :trash-target="trashTarget" :close-request="closeRequest" :tabs="tabs" :saving-path="savingPath"
       :resolving-close="resolvingClose" @exit="finishExit" @trash="confirmTrash"

@@ -22,7 +22,7 @@ export function useShelfActions(
   },
 ) {
   const isBookmarked = computed(() => !!active.value && preferences.bookmarks.includes(active.value.path))
-  const sidebarMode = ref<'library' | 'recent' | 'saved'>('library')
+  const sidebarMode = ref<'library' | 'recent' | 'saved' | 'search'>('library')
   type MenuAction = { label: string; run: () => void; danger?: boolean }
   const contextMenu = ref<{ x: number; y: number; items: MenuAction[] }>()
   const trashDialog = ref<HTMLDialogElement>()

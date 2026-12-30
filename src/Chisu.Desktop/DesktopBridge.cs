@@ -9,6 +9,7 @@ internal sealed class DesktopBridge
     private readonly PhotinoWindow window;
     private readonly LibrarySession session;
     private readonly Reader reader;
+    private readonly DraftRepository drafts;
     private readonly ActiveDocumentWatcher watch;
     private readonly JsonSerializerOptions json;
     // 保持原生异步回调存活，直到窗口的消息循环结束。
@@ -18,13 +19,14 @@ internal sealed class DesktopBridge
     private bool hasUnsavedDrafts;
     private bool confirmedExit;
 
-    public DesktopBridge(PhotinoWindow window, LibrarySession session, ActiveDocumentWatcher watch, JsonSerializerOptions json)
+    public DesktopBridge(PhotinoWindow window, LibrarySession session, ActiveDocumentWatcher watch, JsonSerializerOptions json, DraftRepository drafts)
     {
         this.window = window;
         this.session = session;
         reader = session.Reader;
         this.watch = watch;
         this.json = json;
+        this.drafts = drafts;
         defaultReply = OnDefaultReply;
     }
 
@@ -47,7 +49,7 @@ internal sealed class DesktopBridge
             var root = request.RootElement;
             id = root.GetProperty("id").GetInt32();
             var command = root.GetProperty("command").GetString();
-            if (message.Length > 1024 * 1024 && command is not ("saveDocument" or "chooseSaveDocument" or "previewDraft"))
+            if (message.Length > 1024 * 1024 && command is not ("saveDocument" or "chooseSaveDocument" or "previewDraft" or "cacheDraft"))
                 throw new InvalidOperationException("请求内容过大。");
             var value = root.TryGetProperty("value", out var argument) ? argument : default;
             if (command is "markdownDefault" or "chooseMarkdownDefault")
@@ -58,6 +60,13 @@ internal sealed class DesktopBridge
             }
             object? result = command switch
             {
+                "searchShelf" => StartSearch(Parse<SearchRequest>(value)),
+                "searchPage" => SearchPageFor(value.GetInt32()),
+                "cancelSearch" => CancelSearch(),
+                "listDrafts" => drafts.List(),
+                "cacheDraft" => drafts.Save(Parse<DraftWrite>(value)),
+                "readDraft" => drafts.Read(value.GetString()!),
+                "deleteDraft" => drafts.Remove(value.GetString()!),
                 "initialize" => Initialize(),
                 "ready" => DeliverPendingFiles(),
                 "chooseFiles" => ReadFiles(window.ShowOpenFile("打开 Markdown", multiSelect: true,
@@ -91,6 +100,37 @@ internal sealed class DesktopBridge
             Console.Error.WriteLine(error);
             Send(new { id, error = DesktopErrors.FriendlyError(error) });
         }
+    }
+
+    // WebView 在主线程轮询完成状态，不从后台线程访问 Photino 窗口。
+    private sealed record SearchRequest(string Term, string[] Folders);
+    private CancellationTokenSource? searchCancellation;
+    private Task<SearchPage>? searchTask;
+    private int searchId;
+
+    private object? CancelSearch()
+    {
+        searchCancellation?.Cancel();
+        searchCancellation?.Dispose();
+        searchCancellation = null;
+        searchTask = null;
+        return null;
+    }
+
+    private int StartSearch(SearchRequest query)
+    {
+        CancelSearch();
+        searchCancellation = new();
+        searchTask = reader.SearchAsync([session.SampleFolder, .. query.Folders], query.Term, searchCancellation.Token);
+        return ++searchId;
+    }
+
+    private SearchPage? SearchPageFor(int id)
+    {
+        if (id != searchId || searchTask is null) throw new IOException("检索已取消。");
+        if (!searchTask.IsCompleted) return null;
+        try { return searchTask.GetAwaiter().GetResult(); }
+        finally { CancelSearch(); }
     }
 
     private T Parse<T>(JsonElement value) where T : class =>

@@ -1,5 +1,10 @@
 <script setup lang="ts">
 import { Bookmark, BookOpen, ChevronRight, Clock3, FileText, Mail, Plus, RotateCw, Search, Settings, X } from 'lucide-vue-next'
+import { ref } from 'vue'
+import ShelfSearch from './ShelfSearch.vue'
+import type { SearchHit } from '../protocol'
+const seek = ref<InstanceType<typeof ShelfSearch>>()
+defineExpose({ focusSearch: () => seek.value?.focus() })
 import ShelfTree from '../ShelfTree.vue'
 import { isDesktop, type ShelfEntry } from '../bridge'
 import type { useLibrary } from '../composables/useLibrary'
@@ -15,9 +20,9 @@ const props = defineProps<{
   unavailable: Map<string, number>
   activePath: string
 }>()
-const sidebarMode = defineModel<'library' | 'recent' | 'saved'>('mode', { required: true })
+const sidebarMode = defineModel<'library' | 'recent' | 'saved' | 'search'>('mode', { required: true })
 const emit = defineEmits<{
-  glossary: []; appearance: []; refresh: []; folder: []; clear: []
+  locate: [path: string, hit?: SearchHit]; glossary: []; appearance: []; refresh: []; folder: []; clear: []
   open: [path: string]; forget: [path: string]; menu: [event: MouseEvent, entry: ShelfEntry]
   select: [entry: ShelfEntry]; bookmark: [path: string]
 }>()
@@ -37,8 +42,11 @@ function toggleBookmark(path: string) { emit('bookmark', path) }
       <nav class="side-nav" aria-label="阅读记录">
         <button :class="{ selected: sidebarMode === 'recent' }" @click="sidebarMode = sidebarMode === 'recent' ? 'library' : 'recent'"><Clock3 />旧笺</button>
         <button :class="{ selected: sidebarMode === 'saved' }" @click="sidebarMode = sidebarMode === 'saved' ? 'library' : 'saved'"><Bookmark />珍笺</button>
+        <button v-if="isDesktop" :class="{ selected: sidebarMode === 'search' }" title="寻笺 ⇧⌘F" @click="sidebarMode = sidebarMode === 'search' ? 'library' : 'search'"><Search />寻笺</button>
       </nav>
-      <div class="shelf">
+      <ShelfSearch v-if="sidebarMode === 'search'" ref="seek" :folders="library.directories.value"
+        @close="sidebarMode = 'library'" @locate="(path, hit) => emit('locate', path, hit)" />
+      <div v-else class="shelf">
         <div class="shelf-heading">
           <button v-if="sidebarMode !== 'library'" class="text-button" @click="sidebarMode = 'library'">‹ 藏笺</button>
           <strong>{{ sidebarMode === 'library' ? '藏笺' : sidebarMode === 'recent' ? '旧笺' : '珍笺' }}</strong>

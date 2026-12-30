@@ -9,7 +9,7 @@ vi.mock('../src/bridge', () => ({
 
 const documents = ['梅花', '尺素'].map(name => ({
   path: '/' + name + '.md', name: name + '.md', encoding: 'utf-8', canEdit: true,
-  html: '<h1 id="title">' + name + '</h1><p>甲.乙 甲.乙</p>', source: name, revision: '1',
+  html: '<h1 data-line="0" id="title">' + name + '</h1><p>甲.乙 甲.乙</p>', source: name, revision: '1',
 }))
 let view: VueWrapper
 const animate = vi.fn(() => ({ cancel: vi.fn() }))
@@ -32,7 +32,7 @@ afterEach(() => {
   vi.resetAllMocks()
 })
 
-async function launch(restore = false) {
+async function launch(restore = false, items: import('../src/protocol').DraftInfo[] = []) {
   vi.mocked(request).mockImplementation(async (command, value?: unknown) => {
     switch (command) {
       case 'initialize': return {
@@ -43,6 +43,14 @@ async function launch(restore = false) {
           sourcePaths: [documents[1].path], sourcePositions: {},
         } : undefined } },
       }
+      case 'searchShelf': return 1
+      case 'searchPage': return {
+        groups: [{ path: '/尺素.md', name: '尺素.md', nameMatch: true,
+          hits: [{ line: 0, offset: 0, before: '', match: '尺素', after: '' }] }],
+        skipped: 0, limited: false,
+      }
+      case 'listDrafts': return { items, skipped: 0 }
+      case 'readDraft': return { info: items.find(item => item.id === value)!, text: '找回的原文' }
       case 'list': return documents.map(({ path, name }) => ({ path, name, directory: false }))
       case 'read': return documents.find(doc => doc.path === value) ?? null
       case 'markdownDefault': return { enabled: 0, message: '' }
@@ -280,4 +288,99 @@ it('A1 首次保存返回已打开的路径时保留两份草稿', async () => {
   await view.findAll('.tab-label')[0].trigger('click')
   await flushPromises()
   expect(view.get('textarea').element.value).toBe('第一篇不可丢弃')
+})
+
+const snapshot = { id: 'abc', path: '/梅花.md', revision: '1', name: '梅花.md', savedAt: new Date().toISOString() }
+
+it('续笺可稍后恢复，放弃修改后清理缓存', async () => {
+  await launch(false, [snapshot])
+  await view.get('.recovery[open] .close-actions button:nth-child(2)').trigger('click')
+  await view.get('.recovery-entry').trigger('click')
+  await view.get('.recovery .save-source').trigger('click')
+  await flushPromises()
+  expect(view.get('textarea').element.value).toBe('找回的原文')
+  expect(view.findAll('.tab')).toHaveLength(2)
+  await key('z')
+  await click('关闭 梅花.md')
+  await view.get('dialog[open] .close-actions button:nth-child(2)').trigger('click')
+  await flushPromises()
+  expect(request).toHaveBeenCalledWith('deleteDraft', snapshot.id)
+})
+
+it('外部版本变化时保留原标签并打开独立副本', async () => {
+  await launch(false, [{ ...snapshot, revision: '旧版本' }])
+  await view.get('.recovery .save-source').trigger('click')
+  await flushPromises()
+  expect(view.findAll('.tab')).toHaveLength(3)
+  expect(view.get('textarea').element.value).toBe('找回的原文')
+  await key('s')
+  expect(request).toHaveBeenCalledWith('chooseSaveDocument', expect.objectContaining({ source: '找回的原文' }))
+})
+
+it('续笺按标签独立防抖并清除撤销后的缓存', async () => {
+  await launch()
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    await click('编辑 Markdown 原文')
+    await view.get('textarea').setValue('甲')
+    await vi.advanceTimersByTimeAsync(1200)
+    await key('n')
+    await view.get('textarea').setValue('乙')
+    await vi.advanceTimersByTimeAsync(799)
+    expect(request).not.toHaveBeenCalledWith('cacheDraft', expect.anything())
+    await vi.advanceTimersByTimeAsync(1201)
+    expect(request).toHaveBeenCalledWith('cacheDraft', expect.objectContaining({ text: '甲', path: '/梅花.md' }))
+    expect(request).toHaveBeenCalledWith('cacheDraft', expect.objectContaining({ text: '乙', path: null }))
+    await view.findAll('.tab-label')[0].trigger('click')
+    await key('z')
+    expect(request).toHaveBeenCalledWith('deleteDraft', expect.any(String))
+  } finally { vi.useRealTimers() }
+})
+
+it('未命名草稿恢复后首次保存成功才删除缓存', async () => {
+  await launch(false, [{ ...snapshot, path: null, name: '未命名.md' }])
+  await view.get('.recovery .save-source').trigger('click')
+  await flushPromises()
+  await key('s')
+  expect(request).not.toHaveBeenCalledWith('deleteDraft', snapshot.id)
+  vi.mocked(request).mockResolvedValueOnce({ ...documents[0], name: '信.md', path: '/信.md', source: '找回的原文' })
+  await key('s')
+  expect(request).toHaveBeenCalledWith('deleteDraft', snapshot.id)
+})
+
+it('放弃续笺需二次确认', async () => {
+  await launch(false, [snapshot])
+  const button = view.get('.recovery .close-actions button')
+  await button.trigger('click')
+  expect(request).not.toHaveBeenCalledWith('deleteDraft', snapshot.id)
+  await button.trigger('click')
+  await flushPromises()
+  expect(request).toHaveBeenCalledWith('deleteDraft', snapshot.id)
+  expect(view.find('.recovery-entry').exists()).toBe(false)
+})
+
+it('寻笺快捷键展开侧栏，点击正文结果定位到另一篇文档', async () => {
+  await launch()
+  await click('收起藏笺')
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', metaKey: true, shiftKey: true }))
+  await flushPromises()
+  expect(view.get('.app').classes()).not.toContain('no-sidebar')
+  await view.get('.seek input').setValue('尺素')
+  await vi.waitFor(() => expect(view.find('.seek-hit').exists()).toBe(true))
+  expect(view.get('.seek-hit mark').text()).toBe('尺素')
+  await view.get('.seek-hit').trigger('click')
+  await flushPromises()
+  expect(view.get('.tab.active').text()).toBe('尺素.md')
+  expect(view.get('article mark.current-result').text()).toBe('尺素')
+})
+
+it('退出寻笺取消检索，不改变当前原文草稿', async () => {
+  await launch()
+  await click('编辑 Markdown 原文')
+  await view.get('textarea').setValue('待保存')
+  await view.findAll('.side-nav button')[2].trigger('click')
+  await view.get('.seek input').setValue('梅')
+  await click('退出寻笺')
+  expect(request).toHaveBeenCalledWith('cancelSearch')
+  expect(view.get('textarea').element.value).toBe('待保存')
 })

@@ -8,6 +8,7 @@ internal sealed class LibrarySession
     private readonly Settings settings;
     private readonly string bundledSamples;
     private readonly string sampleFolder;
+    public string SampleFolder => sampleFolder;
     private readonly List<string> launchErrors = new();
     private readonly List<string> directories = new();
     private readonly List<Document> startDocuments = new();

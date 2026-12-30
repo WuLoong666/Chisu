@@ -15,6 +15,7 @@ interface DocumentView {
   rememberPosition(): void
   restoreView(): void
   closeSearch(): void
+  clearForExit(): Promise<void>
 }
 
 /** 协调文档打开、保存、关闭与退出。保存失败或取消时保留草稿。 */
@@ -25,7 +26,7 @@ export function useDocuments(
   { directories }: ReturnType<typeof useLibrary>,
   { recent, loaded, persist, saveSettings }: ReturnType<typeof useSession>,
   { showVerse, clearVerse }: ReturnType<typeof useJianyu>,
-  { sidebar, quiet, alert, updateError, rememberPosition, restoreView, closeSearch }: DocumentView,
+  { sidebar, quiet, alert, updateError, rememberPosition, restoreView, closeSearch, clearForExit }: DocumentView,
 ) {
   const savingPath = ref('')
   const discardPath = ref('')
@@ -48,6 +49,7 @@ export function useDocuments(
         if (!settingsDialog.value?.open) settingsDialog.value?.showModal()
         return
       }
+      await clearForExit()
       await request('confirmExit')
     } catch (error) {
       alert.value = errorText(error)

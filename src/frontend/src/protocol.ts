@@ -54,7 +54,35 @@ type DefaultStatus = { enabled: number; message: string }
 type Call<Args extends unknown[], Result> = { args: Args; result: Result }
 
 /** 对应 DesktopBridge.Handle。空元组禁止传参，单元素元组要求提供 value。 */
+export interface DraftInfo {
+  id: string
+  path: string | null
+  name: string
+  revision: string
+  savedAt: string
+}
+
+export interface SearchHit {
+  line: number
+  offset: number
+  before: string
+  match: string
+  after: string
+}
+export interface SearchPage {
+  groups: { path: string; name: string; nameMatch: boolean; hits: SearchHit[] }[]
+  skipped: number
+  limited: boolean
+}
+
 export interface Commands {
+  searchShelf: Call<[query: { term: string; folders: string[] }], number>
+  searchPage: Call<[id: number], SearchPage | null>
+  cancelSearch: Call<[], null>
+  listDrafts: Call<[], { items: DraftInfo[]; skipped: number }>
+  cacheDraft: Call<[draft: Omit<DraftInfo, 'savedAt'> & { text: string }], null>
+  readDraft: Call<[id: string], { info: DraftInfo; text: string }>
+  deleteDraft: Call<[id: string], null>
   initialize: Call<[], Startup>
   ready: Call<[], null>
   chooseFiles: Call<[], ReaderDocument[]>
@@ -120,7 +148,18 @@ function startup(v: unknown) {
     && preferences(v.settings.preferences)
 }
 
+const draftInfo = (v: unknown) => record(v) && [v.id, v.name, v.revision, v.savedAt].every(text)
+  && (v.path === null || text(v.path))
+
 const checks: Record<Command, (value: unknown) => boolean> = {
+  searchShelf: Number.isInteger, cancelSearch: empty,
+  searchPage: v => v === null || (record(v) && Number.isInteger(v.skipped) && typeof v.limited === 'boolean'
+    && Array.isArray(v.groups) && v.groups.every(g => record(g) && text(g.path) && text(g.name)
+      && typeof g.nameMatch === 'boolean' && Array.isArray(g.hits) && g.hits.every(h => record(h)
+        && Number.isInteger(h.line) && Number.isInteger(h.offset) && [h.before, h.match, h.after].every(text)))),
+  listDrafts: v => record(v) && Array.isArray(v.items) && v.items.every(draftInfo) && Number.isInteger(v.skipped),
+  cacheDraft: empty, deleteDraft: empty,
+  readDraft: v => record(v) && draftInfo(v.info) && text(v.text),
   initialize: startup, ready: empty, chooseFiles: documents,
   chooseFolder: v => v === null || text(v), paste: v => typeof v === 'boolean', trash: empty,
   list: v => Array.isArray(v) && v.every(item => record(item) && text(item.path)

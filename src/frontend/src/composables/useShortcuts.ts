@@ -13,6 +13,7 @@ interface ShortcutActions {
   newDocument(): void
   saveSource(): void
   showSearch(): void
+  showShelfSearch(): void
   chooseFolder(): void
   chooseFiles(): void
 }
@@ -20,7 +21,7 @@ interface ShortcutActions {
 /** 窗口级快捷键按弹窗、菜单和编辑状态分派，避免打断输入法组词。 */
 export function useShortcuts({
   blocked, dismissLaunch, dismissMenu, escape, editing, canSave, canSearch,
-  moveHistory, newDocument, saveSource, showSearch, chooseFolder, chooseFiles,
+  moveHistory, newDocument, saveSource, showSearch, showShelfSearch, chooseFolder, chooseFiles,
 }: ShortcutActions) {
   function shortcuts(event: KeyboardEvent) {
     dismissLaunch()
@@ -41,6 +42,9 @@ export function useShortcuts({
     } else if (key === 's' && canSave()) {
       event.preventDefault()
       void saveSource()
+    } else if (key === 'f' && event.shiftKey && isDesktop) {
+      event.preventDefault()
+      showShelfSearch()
     } else if (key === 'f' && canSearch()) {
       event.preventDefault()
       void showSearch()

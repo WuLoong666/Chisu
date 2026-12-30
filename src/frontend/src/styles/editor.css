@@ -52,3 +52,11 @@
 .close-actions button { padding: 6px 10px; border: 1px solid var(--line); border-radius: 5px; }
 .close-actions button:hover:not(:disabled):not(.save-source) { background: var(--hover); }
 .draft-dot { width: 6px; height: 6px; border-radius: 100%; background: var(--accent); flex: none; }
+
+.recovery { width: min(490px, 90vw); }
+.recovery ul { max-height: 42vh; overflow: auto; padding: 0; }
+.recovery li { display: flex; align-items: center; justify-content: space-between; gap: 18px; border-top: 1px solid var(--line); padding: 12px 0; }
+.recovery small { display: block; overflow-wrap: anywhere; margin-top: 4px; }
+.recovery time, .recovery small { color: var(--muted); font-size: 12px; }
+.recovery time { flex: none; }
+.recovery-entry { position: fixed; bottom: 38px; right: 24px; z-index: 2; background: var(--surface); color: var(--accent); border: 1px solid var(--line); padding: 6px 12px; border-radius: 8px; }

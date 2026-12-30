@@ -32,7 +32,7 @@ var window = new PhotinoWindow()
     .SetUseOsDefaultLocation(false)
     .Center()
     .SetJavascriptClipboardAccessEnabled(true);
-var bridge = new DesktopBridge(window, session, watch, json);
+var bridge = new DesktopBridge(window, session, watch, json, new DraftRepository(Path.Combine(appData, "Drafts"), json));
 MacDocumentEvents.Install(bridge.ReceiveExternalPaths, bridge.CanClose);
 window.RegisterCustomSchemeHandler("chisu", resourcesHandler.OpenResource);
 window.RegisterWebMessageReceivedHandler((_, message) => bridge.Handle(message));

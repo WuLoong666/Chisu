@@ -52,4 +52,14 @@ public sealed class Reader
         var (file, root) = library.ResolveDocument(path);
         return renderer.Render(source, file, root);
     }
+
+    /// <summary>只在调用时已授权的藏笺内检索，后台任务不访问可变的授权集合。</summary>
+    public Task<SearchPage> SearchAsync(string[] folders, string term, CancellationToken token)
+    {
+        term = term.Trim();
+        if (term.Length is 0 or > 128) throw new IOException("请输入 1 至 128 个字符。");
+        var roots = folders.Where(path => !string.IsNullOrEmpty(path) && library.FindFolder(path) == path)
+            .Distinct(StringComparer.Ordinal).ToArray();
+        return Task.Run(() => FullTextSearch.Run(roots, term, token), token);
+    }
 }
